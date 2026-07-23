@@ -37,3 +37,14 @@ Envie todo o conteúdo desta pasta para a raiz do repositório. O arquivo `.noje
 ## Limitação atual
 
 O backup da coleta é exportado em JSON. A geração de uma carga de retorno `.opt` compatível com o FlorExel ainda depende da comparação com um arquivo já coletado e exportado pelo Forest Mobile.
+
+## V0.3.1 — correção para celular
+
+- O seletor não restringe mais arquivos por MIME/extensão, pois alguns celulares ocultavam `.opt`.
+- O botão principal usa o seletor nativo por `label`, mais confiável em Android e iPhone.
+- Leitura com `File.arrayBuffer()` e alternativa por `FileReader`.
+- Decodificação Latin-1 própria, sem depender de `TextDecoder` no navegador.
+- Mostra as etapas **abrindo**, **decodificando** e **salvando**.
+- A carga continua sendo importada mesmo se o componente do mapa não carregar; nesse caso, abre a lista de parcelas.
+- O estado é gravado no IndexedDB antes de abrir o mapa.
+- Service Worker atualizado para evitar que a versão antiga permaneça presa no cache.

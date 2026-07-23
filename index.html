@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
   <link rel="stylesheet" href="style.css">
-  <title>CampoForest V0.3</title>
+  <title>CampoForest V0.3.1</title>
 </head>
 <body>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -38,8 +38,12 @@
           <h1>Suas parcelas prontas para coleta</h1>
           <p>Importe a carga, trabalhe sem internet e retome exatamente do ponto em que parou.</p>
         </div>
-        <button id="importMainButton" class="primary-button" type="button">Importar carga .opt</button>
-        <input id="fileInput" type="file" accept=".opt,.json,application/json" hidden>
+        <label id="importMainButton" class="primary-button file-picker-label" for="fileInput">Importar carga .opt</label>
+        <input id="fileInput" class="native-file-input" type="file" aria-label="Selecionar carga OPT ou backup JSON">
+        <div id="importStatus" class="import-status hidden" role="status" aria-live="polite">
+          <span class="import-spinner" aria-hidden="true"></span>
+          <div><strong id="importStatusTitle">Lendo carga…</strong><small id="importStatusDetail">Não feche o aplicativo.</small></div>
+        </div>
       </div>
 
       <section id="emptyLoad" class="empty-state">
@@ -54,7 +58,7 @@
             <span class="eyebrow">CARGA ATUAL</span>
             <h2 id="loadTitle">Carga</h2>
           </div>
-          <button id="changeLoadButton" class="secondary-button compact" type="button">Trocar carga</button>
+          <label id="changeLoadButton" class="secondary-button compact file-picker-label" for="fileInput">Trocar carga</label>
         </div>
 
         <div class="summary-grid">

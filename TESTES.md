@@ -34,3 +34,9 @@ Resultado final:
 - Erros JavaScript no fluxo: nenhum
 
 O teste também confirmou que alturas já existentes não validam dominantes automaticamente: cada dominante precisa passar pela etapa de confirmação sequencial.
+
+## Teste de regressão V0.3.1
+
+- Parser executado com a carga real: 90 configurações, 62 propriedades, 501 talhões, 706 parcelas, 17 integrantes e 706 coordenadas válidas.
+- JavaScript validado com `node --check`.
+- O input de arquivo está sem filtro `accept`, permitindo que Android/iOS exibam arquivos `.opt` de MIME desconhecido.

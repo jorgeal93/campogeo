@@ -1,2 +1,2 @@
-CampoForest 0.3.0
-Build: fluxo-sequencial
+CampoForest V0.3.1
+Correção da importação de cargas .opt em celulares Android e iPhone.

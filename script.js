@@ -4,7 +4,7 @@ const DB_NAME = 'inventario-campo-db';
 const DB_VERSION = 1;
 const STORE_NAME = 'keyval';
 const APP_STATE_KEY = 'app-state-v2';
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.3.1';
 
 const state = {
   load: null,
@@ -18,6 +18,7 @@ const state = {
 let deferredInstallPrompt = null;
 let saveTimer = null;
 let toastTimer = null;
+let importInProgress = false;
 let parcelMap = null;
 let parcelMarkerLayer = null;
 let userLocationLayer = null;
@@ -71,15 +72,25 @@ async function dbDelete(key) {
   });
 }
 
+function getPersistedState() {
+  return {
+    load: state.load,
+    collections: state.collections,
+    activePlotId: state.activePlotId,
+    lastPlotId: state.lastPlotId,
+  };
+}
+
+async function saveStateNow() {
+  clearTimeout(saveTimer);
+  await dbSet(APP_STATE_KEY, getPersistedState());
+}
+
 function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    dbSet(APP_STATE_KEY, {
-      load: state.load,
-      collections: state.collections,
-      activePlotId: state.activePlotId,
-      lastPlotId: state.lastPlotId,
-    }).catch((error) => showToast(`Falha ao salvar: ${error.message}`, true));
+    dbSet(APP_STATE_KEY, getPersistedState())
+      .catch((error) => showToast(`Falha ao salvar: ${error.message}`, true));
   }, 120);
 }
 
@@ -94,11 +105,11 @@ function showToast(message, isError = false) {
 
 function escapeHtml(value) {
   return String(value ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
 }
 
 function formatDecimal(value, digits = 1) {
@@ -179,7 +190,7 @@ function updateConnectionBadge() {
 
 function navigate(screenName) {
   $$('.screen').forEach((screen) => screen.classList.toggle('active', screen.dataset.screen === screenName));
-  window.scrollTo({ top: 0, behavior: 'instant' });
+  window.scrollTo(0, 0);
   if (screenName === 'home') renderDashboard();
   if (screenName === 'plots') renderPlots();
   if (screenName === 'map') setTimeout(renderParcelMap, 30);
@@ -194,54 +205,131 @@ function parseNumberInput(value) {
   return Number.isFinite(number) ? number : null;
 }
 
-async function importFile(file) {
-  if (!file) return;
+function setImportStatus(title, detail = 'Não feche o aplicativo.', visible = true) {
+  const box = $('#importStatus');
+  if (!box) return;
+  box.classList.toggle('hidden', !visible);
+  $('#importStatusTitle').textContent = title;
+  $('#importStatusDetail').textContent = detail;
+}
+
+function readFileAsArrayBuffer(file) {
+  if (file && typeof file.arrayBuffer === 'function') return file.arrayBuffer();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error || new Error('Falha ao ler o arquivo selecionado.'));
+    reader.onabort = () => reject(new Error('A leitura do arquivo foi cancelada.'));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function readFileAsText(file) {
+  if (file && typeof file.text === 'function') return file.text();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(reader.error || new Error('Falha ao ler o arquivo selecionado.'));
+    reader.onabort = () => reject(new Error('A leitura do arquivo foi cancelada.'));
+    reader.readAsText(file, 'utf-8');
+  });
+}
+
+function nextPaint() {
+  return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+}
+
+function openFilePicker() {
+  const input = $('#fileInput');
+  if (!input || importInProgress) return;
+  input.value = '';
   try {
-    if (file.name.toLowerCase().endsWith('.json')) {
-      const payload = JSON.parse(await file.text());
+    if (typeof input.showPicker === 'function') input.showPicker();
+    else input.click();
+  } catch {
+    input.click();
+  }
+}
+
+async function applyImportedLoad(load, collections = {}, lastPlotId = null) {
+  state.load = load;
+  state.collections = collections;
+  Object.entries(state.collections).forEach(([id, collection]) => normalizeCollection(collection, id));
+  state.activePlotId = null;
+  state.lastPlotId = lastPlotId;
+  await saveStateNow();
+  populateFilters();
+  renderDashboard();
+}
+
+async function importFile(file) {
+  if (!file || importInProgress) return;
+  importInProgress = true;
+  const fileName = file.name || 'arquivo selecionado';
+
+  try {
+    if (file.size === 0) throw new Error('O arquivo selecionado está vazio.');
+    if (file.size > 50 * 1024 * 1024) throw new Error('O arquivo é muito grande para importar no celular.');
+
+    setImportStatus('Abrindo arquivo…', `${fileName} • ${(file.size / 1024).toFixed(0)} KB`);
+    await nextPaint();
+
+    if (fileName.toLowerCase().endsWith('.json')) {
+      const payload = JSON.parse(await readFileAsText(file));
+      setImportStatus('Restaurando dados…', 'Salvando o conteúdo no aparelho.');
+      await nextPaint();
+
       if (payload.type === 'inventario-campo-backup' && payload.data) {
-        state.load = payload.data.load || null;
-        state.collections = payload.data.collections || {};
-        Object.entries(state.collections).forEach(([id, collection]) => normalizeCollection(collection, id));
-        state.lastPlotId = payload.data.lastPlotId || null;
-        state.activePlotId = null;
-        scheduleSave();
-        populateFilters();
-        renderDashboard();
+        await applyImportedLoad(
+          payload.data.load || null,
+          payload.data.collections || {},
+          payload.data.lastPlotId || null,
+        );
         showToast('Backup restaurado com sucesso.');
+        navigate('home');
         return;
       }
-      if (payload.format === 'optimber-opt' && payload.plots) {
-        state.load = payload;
-        state.collections = {};
-        state.lastPlotId = null;
-        state.activePlotId = null;
-        scheduleSave();
-        populateFilters();
-        renderDashboard();
-        showToast('Carga JSON importada.');
-        navigate('map');
+
+      if (payload.format === 'optimber-opt' && Array.isArray(payload.plots)) {
+        await applyImportedLoad(payload, {}, null);
+        showToast(`${payload.plots.length} parcelas importadas.`);
+        navigate(window.L ? 'map' : 'plots');
         return;
       }
+
       throw new Error('O JSON não é um backup reconhecido deste aplicativo.');
     }
 
-    const buffer = await file.arrayBuffer();
-    const parsed = window.OptimberParser.parseOptBuffer(buffer, file.name);
-    state.load = parsed;
-    state.collections = {};
-    state.activePlotId = null;
-    state.lastPlotId = null;
-    scheduleSave();
-    populateFilters();
-    renderDashboard();
-    showToast(`${parsed.summary.plots} parcelas importadas e abertas no mapa.`);
-    navigate('map');
+    if (!window.OptimberParser || typeof window.OptimberParser.parseOptBuffer !== 'function') {
+      throw new Error('O leitor de cargas não foi carregado. Atualize a página e tente novamente.');
+    }
+
+    setImportStatus('Lendo carga .opt…', 'Decodificando propriedades, talhões e parcelas.');
+    const buffer = await readFileAsArrayBuffer(file);
+    await nextPaint();
+    const parsed = window.OptimberParser.parseOptBuffer(buffer, fileName);
+
+    setImportStatus('Salvando no aparelho…', `${parsed.summary.plots} parcelas encontradas.`);
+    await nextPaint();
+    await applyImportedLoad(parsed, {}, null);
+
+    if (window.L) {
+      showToast(`${parsed.summary.plots} parcelas importadas com sucesso.`);
+      navigate('map');
+    } else {
+      showToast(`${parsed.summary.plots} parcelas importadas. O mapa será carregado quando houver internet.`);
+      navigate('plots');
+    }
   } catch (error) {
-    console.error(error);
+    console.error('Falha na importação:', error);
+    setImportStatus('Não foi possível abrir a carga', error.message || 'Erro desconhecido.', true);
     showToast(error.message || 'Não foi possível importar a carga.', true);
+    return;
   } finally {
-    $('#fileInput').value = '';
+    importInProgress = false;
+    const input = $('#fileInput');
+    if (input) input.value = '';
+    if (state.load) setTimeout(() => setImportStatus('', '', false), 900);
   }
 }
 
@@ -1346,9 +1434,7 @@ function locatePlot() {
 }
 
 function bindEvents() {
-  $('#importMainButton').addEventListener('click', () => $('#fileInput').click());
-  $('#changeLoadButton').addEventListener('click', () => $('#fileInput').click());
-  $('#fileInput').addEventListener('change', (event) => importFile(event.target.files[0]));
+  $('#fileInput').addEventListener('change', (event) => importFile(event.target.files && event.target.files[0]));
   $('#openMapButton').addEventListener('click', () => navigate('map'));
   $('#openPlotsButton').addEventListener('click', () => navigate('plots'));
   $('#resumeButton').addEventListener('click', () => state.lastPlotId && openPlot(state.lastPlotId));
@@ -1357,7 +1443,7 @@ function bindEvents() {
   $('#menuButton').addEventListener('click', () => $('#optionsDialog').showModal());
   $('#collectionMenuButton').addEventListener('click', () => $('#optionsDialog').showModal());
   $('#dialogExportButton').addEventListener('click', exportBackup);
-  $('#dialogImportButton').addEventListener('click', () => { $('#optionsDialog').close(); $('#fileInput').click(); });
+  $('#dialogImportButton').addEventListener('click', () => { $('#optionsDialog').close(); openFilePicker(); });
   $('#dialogStorageButton').addEventListener('click', requestPersistentStorage);
   $('#dialogClearButton').addEventListener('click', clearLocalData);
   $$('.dialog-close').forEach((button) => button.addEventListener('click', () => button.closest('dialog').close()));

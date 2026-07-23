@@ -342,3 +342,44 @@ button:disabled { cursor: not-allowed; opacity: .5; }
   .parcel-progress-stats div { padding: 8px 7px; }
   .parcel-progress-stats strong { font-size: .77rem; }
 }
+
+/* Importador móvel: o input permanece no DOM e o label aciona o seletor nativo. */
+.file-picker-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  text-align: center;
+  -webkit-tap-highlight-color: transparent;
+}
+.native-file-input {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0.01;
+  pointer-events: none;
+}
+.import-status {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255,255,255,.14);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.import-status.hidden { display: none; }
+.import-status strong, .import-status small { display: block; }
+.import-status small { margin-top: 3px; opacity: .82; }
+.import-spinner {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border: 3px solid rgba(255,255,255,.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: import-spin .8s linear infinite;
+}
+@keyframes import-spin { to { transform: rotate(360deg); } }

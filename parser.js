@@ -5,6 +5,16 @@
   const SHIFT_KEY = [8, 7, 6, 5, 4, 3, 2, 1];
   const FIELD_SEPARATOR = 0x1c;
 
+  function decodeLatin1(bytes) {
+    let output = '';
+    const chunkSize = 8192;
+    for (let start = 0; start < bytes.length; start += chunkSize) {
+      const chunk = bytes.subarray(start, Math.min(start + chunkSize, bytes.length));
+      output += String.fromCharCode.apply(null, chunk);
+    }
+    return output;
+  }
+
   function decodeLine(bytes, phase) {
     const output = new Uint8Array(bytes.length);
     let keyIndex = phase;
@@ -19,7 +29,7 @@
       keyIndex += 1;
     }
 
-    return new TextDecoder('iso-8859-1').decode(output);
+    return decodeLatin1(output);
   }
 
   function splitBinaryLines(buffer) {
@@ -139,7 +149,7 @@
     const lines = splitBinaryLines(buffer);
     if (!lines.length) throw new Error('O arquivo está vazio.');
 
-    const signature = new TextDecoder('iso-8859-1').decode(lines[0]).trim();
+    const signature = decodeLatin1(lines[0]).trim();
     if (signature !== 'P') throw new Error('Este arquivo não possui a assinatura esperada de uma carga Optimber.');
 
     const decodedRows = lines.slice(1).map((line, index) => decodeRecord(line, index + 2));
