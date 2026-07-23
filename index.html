@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#163f2f">
+  <meta name="description" content="Coleta de inventário florestal com funcionamento offline.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="style.css">
+  <title>CampoForest V0.3</title>
+</head>
+<body>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <header class="app-header">
+    <div class="brand">
+      <img src="icons/icon-192.png" alt="" class="brand-icon">
+      <div>
+        <strong>CampoForest</strong>
+        <span>Coleta florestal offline</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <span id="connectionBadge" class="connection-badge">Offline</span>
+      <button id="installButton" class="icon-button hidden" type="button" title="Instalar aplicativo" aria-label="Instalar aplicativo">＋</button>
+      <button id="menuButton" class="icon-button" type="button" title="Mais opções" aria-label="Mais opções">⋮</button>
+    </div>
+  </header>
+
+  <main id="app" class="app-shell">
+    <section id="screen-home" class="screen active" data-screen="home">
+      <div class="hero-card">
+        <div>
+          <span class="eyebrow">TRABALHO DE CAMPO</span>
+          <h1>Suas parcelas prontas para coleta</h1>
+          <p>Importe a carga, trabalhe sem internet e retome exatamente do ponto em que parou.</p>
+        </div>
+        <button id="importMainButton" class="primary-button" type="button">Importar carga .opt</button>
+        <input id="fileInput" type="file" accept=".opt,.json,application/json" hidden>
+      </div>
+
+      <section id="emptyLoad" class="empty-state">
+        <div class="empty-icon">↥</div>
+        <h2>Nenhuma carga importada</h2>
+        <p>Escolha a carga do FlorExel/Forest Mobile para começar.</p>
+      </section>
+
+      <section id="loadDashboard" class="hidden">
+        <div class="section-heading">
+          <div>
+            <span class="eyebrow">CARGA ATUAL</span>
+            <h2 id="loadTitle">Carga</h2>
+          </div>
+          <button id="changeLoadButton" class="secondary-button compact" type="button">Trocar carga</button>
+        </div>
+
+        <div class="summary-grid">
+          <article class="metric-card"><span>Parcelas</span><strong id="metricPlots">0</strong><small>Total na carga</small></article>
+          <article class="metric-card"><span>Concluídas</span><strong id="metricCompleted">0</strong><small id="metricPercent">0% do trabalho</small></article>
+          <article class="metric-card"><span>Talhões</span><strong id="metricStands">0</strong><small>Cadastrados</small></article>
+          <article class="metric-card"><span>Árvores</span><strong id="metricTrees">0</strong><small>Coletadas</small></article>
+        </div>
+
+        <div class="progress-card">
+          <div class="progress-header"><span>Progresso da carga</span><strong id="progressLabel">0 de 0</strong></div>
+          <div class="progress-track"><div id="progressBar" class="progress-fill"></div></div>
+        </div>
+
+        <div class="action-grid">
+          <button id="openMapButton" class="action-card" type="button"><span class="action-icon">⌖</span><strong>Mapa das parcelas</strong><small>Visualizar todos os pontos da carga</small></button>
+          <button id="openPlotsButton" class="action-card" type="button"><span class="action-icon">▦</span><strong>Lista de parcelas</strong><small>Pesquisar, filtrar e coletar</small></button>
+          <button id="resumeButton" class="action-card" type="button"><span class="action-icon">▶</span><strong>Continuar coleta</strong><small id="resumeDescription">Nenhuma parcela em andamento</small></button>
+          <button id="exportButton" class="action-card" type="button"><span class="action-icon">⇩</span><strong>Fazer backup</strong><small>Exportar dados em JSON</small></button>
+          <button id="loadInfoButton" class="action-card" type="button"><span class="action-icon">i</span><strong>Informações</strong><small>Regras e conteúdo da carga</small></button>
+        </div>
+      </section>
+    </section>
+
+
+    <section id="screen-map" class="screen map-screen" data-screen="map">
+      <div class="screen-toolbar map-toolbar">
+        <button class="back-button" data-back="home" type="button">←</button>
+        <div><span class="eyebrow">CARGA ATUAL</span><h1>Mapa das parcelas</h1></div>
+        <div class="map-toolbar-actions"><button id="mapOfflineButton" class="icon-button light" type="button" aria-label="Baixar mapa offline" title="Baixar mapa offline">⇩</button><button id="mapLocateButton" class="icon-button light" type="button" aria-label="Mostrar minha localização">⌖</button></div>
+      </div>
+      <div class="map-controls">
+        <label class="search-box"><span>⌕</span><input id="mapSearch" type="search" placeholder="Buscar talhão ou parcela"></label>
+        <select id="mapStatusFilter" aria-label="Filtrar pontos por status">
+          <option value="all">Todos os status</option>
+          <option value="pending">Pendentes</option>
+          <option value="in_progress">Em andamento</option>
+          <option value="completed">Concluídas</option>
+        </select>
+      </div>
+      <div id="parcelMap" class="parcel-map" aria-label="Mapa das parcelas"></div>
+      <div class="map-legend">
+        <span><i class="legend-dot pending"></i>Pendente</span>
+        <span><i class="legend-dot in_progress"></i>Em andamento</span>
+        <span><i class="legend-dot completed"></i>Concluída</span>
+      </div>
+      <div id="mapSummary" class="map-summary">Carregando pontos…</div>
+    </section>
+
+    <section id="screen-plots" class="screen" data-screen="plots">
+      <div class="screen-toolbar">
+        <button class="back-button" data-back="home" type="button">←</button>
+        <div><span class="eyebrow">CARGA ATUAL</span><h1>Parcelas</h1></div>
+      </div>
+      <div class="filter-panel">
+        <label class="search-box"><span>⌕</span><input id="plotSearch" type="search" placeholder="Buscar talhão ou parcela"></label>
+        <div class="filter-row">
+          <select id="statusFilter" aria-label="Filtrar por status">
+            <option value="all">Todos os status</option>
+            <option value="pending">Pendentes</option>
+            <option value="in_progress">Em andamento</option>
+            <option value="completed">Concluídas</option>
+          </select>
+          <select id="speciesFilter" aria-label="Filtrar por espécie"><option value="all">Todas as espécies</option></select>
+        </div>
+      </div>
+      <div id="plotList" class="plot-list"></div>
+      <div id="plotListEmpty" class="empty-state hidden"><h2>Nenhuma parcela encontrada</h2><p>Altere a busca ou os filtros.</p></div>
+    </section>
+
+    <section id="screen-collection" class="screen collection-screen" data-screen="collection">
+      <div class="screen-toolbar sticky-toolbar">
+        <button class="back-button" data-back="plots" type="button">←</button>
+        <div class="collection-title"><span id="collectionTalhao" class="eyebrow">TALHÃO</span><h1 id="collectionPlotTitle">Parcela</h1></div>
+        <button id="collectionMenuButton" class="icon-button light" type="button" aria-label="Opções da parcela">⋮</button>
+      </div>
+
+      <div class="plot-context">
+        <div><span>Espécie</span><strong id="contextSpecies">—</strong></div>
+        <div><span>Área</span><strong id="contextArea">—</strong></div>
+        <div><span>Árvores</span><strong id="contextTrees">0</strong></div>
+        <button id="gpsButton" class="context-button" type="button">⌖ GPS</button>
+      </div>
+
+      <section class="parcel-progress-card" aria-label="Progresso da parcela">
+        <div class="parcel-progress-heading">
+          <div><span>Progresso da parcela</span><strong id="parcelProgressStage">Coleta de CAP</strong></div>
+          <b id="parcelProgressPercent">0%</b>
+        </div>
+        <div class="progress-track"><div id="parcelProgressBar" class="progress-fill"></div></div>
+        <div class="parcel-progress-stats">
+          <div><span>CAP</span><strong id="parcelProgressCap">0 árvores</strong></div>
+          <div><span>Alturas</span><strong id="parcelProgressHeights">0/0</strong></div>
+          <div><span>Dominantes</span><strong id="parcelProgressDominants">0/0</strong></div>
+        </div>
+      </section>
+
+      <nav class="collection-tabs" aria-label="Etapas da coleta">
+        <button class="tab-button active" data-tab="cap" type="button"><span>1</span> CAP</button>
+        <button class="tab-button" data-tab="heights" type="button"><span>2</span> Alturas</button>
+        <button class="tab-button" data-tab="dominants" type="button"><span>3</span> Dominantes</button>
+        <button class="tab-button" data-tab="review" type="button"><span>4</span> Revisão</button>
+      </nav>
+
+      <section id="tab-cap" class="tab-panel active" data-tab-panel="cap">
+        <div id="capLockedNotice" class="notice hidden">A coleta de CAP foi encerrada. Reabra a etapa para alterar as árvores.</div>
+        <form id="treeForm" class="collection-form" autocomplete="off">
+          <div class="sequence-card">
+            <div><span>Linha</span><strong id="currentLine">1</strong></div>
+            <div><span>Árvore</span><strong id="currentTree">1</strong></div>
+            <button id="endLineButton" class="secondary-button compact" type="button">Fim de linha</button>
+          </div>
+
+          <div class="field-grid">
+            <label class="field emphasis"><span>CAP (cm)</span><input id="treeCap" name="cap" type="number" inputmode="decimal" min="1" max="300" step="0.1" required placeholder="0,0"></label>
+            
+            <label class="field"><span>Espécie</span><select id="treeSpecies" name="species"></select></label>
+            <label class="field"><span>Classificação</span><select id="treeClassification" name="classification"></select></label>
+            <label id="extra1Field" class="field"><span id="extra1Label">Extra 1</span><input id="treeExtra1" name="extra1" type="number" inputmode="decimal" step="0.1"></label>
+            <label id="extra2Field" class="field"><span id="extra2Label">Extra 2</span><input id="treeExtra2" name="extra2" type="number" inputmode="decimal" step="0.1"></label>
+          </div>
+          <button id="saveTreeButton" class="primary-button large" type="submit">Salvar e próxima árvore</button>
+        </form>
+
+        <div class="section-heading compact-heading"><div><span class="eyebrow">REGISTROS</span><h2>Árvores coletadas</h2></div><strong id="treeCountBadge" class="count-badge">0</strong></div>
+        <div id="treeList" class="tree-list"></div>
+        <button id="finishCapButton" class="primary-button outline full-width" type="button">Encerrar CAP e selecionar alturas</button>
+      </section>
+
+      <section id="tab-heights" class="tab-panel" data-tab-panel="heights">
+        <div class="stage-intro"><span class="stage-number">2</span><div><h2>Alturas amostrais</h2><p id="heightRequirementText">Encerre o CAP para selecionar as árvores.</p></div></div>
+        <div id="heightSequentialEmpty" class="empty-state hidden"><h2>Amostra ainda não definida</h2><p>Finalize a etapa de CAP primeiro.</p></div>
+        <div id="heightSequentialCard" class="height-sequential-card hidden">
+          <div class="height-progress-row">
+            <span id="heightProgressLabel">Altura 1 de 10</span>
+            <strong id="heightProgressPercent">0%</strong>
+          </div>
+          <div class="progress-track"><div id="heightProgressBar" class="progress-fill"></div></div>
+          <div class="height-tree-focus">
+            <span>Árvore amostral</span>
+            <strong id="heightTreeSequence">1.1</strong>
+            <small id="heightTreeDetails">CAP — cm</small>
+          </div>
+          <label class="field emphasis"><span>Altura (m)</span><input id="heightSequentialInput" type="number" inputmode="decimal" min="2" max="60" step="0.1" placeholder="0,0"></label>
+          <div class="height-navigation">
+            <button id="previousHeightButton" class="secondary-button" type="button">← Anterior</button>
+            <button id="saveNextHeightButton" class="primary-button" type="button">Salvar e próxima →</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-dominants" class="tab-panel" data-tab-panel="dominants">
+        <div class="stage-intro"><span class="stage-number">3</span><div><h2>Árvores dominantes</h2><p id="dominantRequirementText">As maiores árvores serão chamadas uma por vez.</p></div></div>
+        <div id="dominantSequentialEmpty" class="empty-state hidden"><h2>Dominantes ainda não preparadas</h2><p>Conclua todas as alturas amostrais para continuar.</p></div>
+        <div id="dominantSequentialCard" class="height-sequential-card dominant-sequential-card hidden">
+          <div class="height-progress-row">
+            <span id="dominantProgressLabel">Dominante 1 de 4</span>
+            <strong id="dominantProgressPercent">0%</strong>
+          </div>
+          <div class="progress-track"><div id="dominantProgressBar" class="progress-fill"></div></div>
+          <div class="height-tree-focus dominant-tree-focus">
+            <span>Árvore dominante</span>
+            <strong id="dominantTreeSequence">1.1</strong>
+            <small id="dominantTreeDetails">CAP — cm</small>
+          </div>
+          <label class="field emphasis"><span>Altura dominante (m)</span><input id="dominantSequentialInput" type="number" inputmode="decimal" min="2" max="60" step="0.1" placeholder="0,0"></label>
+          <div class="height-navigation">
+            <button id="previousDominantButton" class="secondary-button" type="button">← Anterior</button>
+            <button id="saveNextDominantButton" class="primary-button" type="button">Salvar e próxima →</button>
+          </div>
+          <button id="reselectDominantsButton" class="secondary-button full-width" type="button">Refazer seleção pelas maiores CAP</button>
+        </div>
+      </section>
+
+      <section id="tab-review" class="tab-panel" data-tab-panel="review">
+        <div class="stage-intro"><span class="stage-number">4</span><div><h2>Revisão da parcela</h2><p>Confira todas as exigências antes de concluir.</p></div></div>
+        <div id="validationList" class="validation-list"></div>
+        <label class="field"><span>Observações da parcela</span><textarea id="plotNotes" rows="4" placeholder="Observações opcionais"></textarea></label>
+        <button id="completePlotButton" class="primary-button large full-width" type="button">Concluir parcela</button>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="optionsDialog" class="app-dialog">
+    <div class="dialog-header"><div><span class="eyebrow">OPÇÕES</span><h2>Dados e segurança</h2></div><button class="dialog-close" type="button">×</button></div>
+    <button id="dialogExportButton" class="dialog-action" type="button">⇩ Exportar backup da coleta</button>
+    <button id="dialogImportButton" class="dialog-action" type="button">↥ Importar backup JSON</button>
+    <button id="dialogStorageButton" class="dialog-action" type="button">▣ Solicitar armazenamento permanente</button>
+    <button id="dialogClearButton" class="dialog-action danger" type="button">⌫ Apagar todos os dados locais</button>
+  </dialog>
+
+
+  <dialog id="offlineMapDialog" class="app-dialog wide-dialog">
+    <div class="dialog-header"><div><span class="eyebrow">MAPA OFFLINE</span><h2>Baixar área visível</h2></div><button class="dialog-close" type="button">×</button></div>
+    <p class="dialog-help">Mova e aproxime o mapa na região desejada. O aplicativo salvará os blocos dessa área para abrir sem internet.</p>
+    <label class="field"><span>URL do provedor de mapas</span><input id="offlineTileTemplate" type="url" placeholder="https://seu-servidor/{z}/{x}/{y}.png"></label>
+    <small class="field-help">Use um servidor próprio ou provedor que autorize download offline. Os servidores públicos do OpenStreetMap não permitem pré-download.</small>
+    <div class="offline-zoom-grid">
+      <label class="field"><span>Zoom inicial</span><select id="offlineMinZoom"><option>11</option><option>12</option><option selected>13</option><option>14</option></select></label>
+      <label class="field"><span>Zoom final</span><select id="offlineMaxZoom"><option>14</option><option selected>15</option><option>16</option><option>17</option></select></label>
+    </div>
+    <div class="offline-estimate"><span>Estimativa</span><strong id="offlineEstimate">Ajuste a área do mapa</strong></div>
+    <div class="progress-card compact-progress"><div class="progress-header"><span id="offlineProgressLabel">Nenhum download em andamento</span><strong id="offlineProgressPercent">0%</strong></div><div class="progress-track"><div id="offlineProgressBar" class="progress-fill"></div></div></div>
+    <div class="dialog-button-row"><button id="offlineEstimateButton" class="secondary-button" type="button">Calcular tamanho</button><button id="offlineDownloadButton" class="primary-button" type="button">Baixar área</button></div>
+    <button id="offlineClearButton" class="dialog-action danger" type="button">⌫ Apagar mapas offline</button>
+    <div id="offlineStorageInfo" class="map-summary">Nenhum pacote verificado.</div>
+  </dialog>
+
+  <dialog id="infoDialog" class="app-dialog wide-dialog">
+    <div class="dialog-header"><div><span class="eyebrow">CARGA</span><h2>Informações</h2></div><button class="dialog-close" type="button">×</button></div>
+    <div id="loadInfoContent" class="info-content"></div>
+  </dialog>
+
+  <dialog id="treeDialog" class="app-dialog">
+    <div class="dialog-header"><div><span class="eyebrow">ÁRVORE</span><h2 id="treeDialogTitle">Editar registro</h2></div><button class="dialog-close" type="button">×</button></div>
+    <div id="treeDialogContent"></div>
+  </dialog>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="parser.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
